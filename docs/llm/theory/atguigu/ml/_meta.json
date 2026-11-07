@@ -1,3 +1,4 @@
 [
-  { "type": "file", "name": "index", "label": "概述" }
+  { "type": "file", "name": "index", "label": "概述" },
+  { "type": "file", "name": "basic-theory", "label": "基本理论" }
 ]
