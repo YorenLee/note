@@ -1,3 +1,4 @@
 [
-  { "type": "file", "name": "index", "label": "概览" }
+  { "type": "file", "name": "index", "label": "概览" },
+  { "type": "dir", "name": "unit-2", "label": "单元二", "collapsed": true }
 ]
