@@ -1,0 +1,8 @@
+[
+  { "type": "file", "name": "ann-algorithms", "label": "近似最近邻（ANN）" },
+  { "type": "file", "name": "vector-databases", "label": "向量数据库" },
+  { "type": "file", "name": "chunking", "label": "分块（Chunking）" },
+  { "type": "file", "name": "query-parsing", "label": "查询解析（Query Parsing）" },
+  { "type": "file", "name": "cross-encoders-colbert", "label": "交叉编码器与 ColBERT" },
+  { "type": "file", "name": "reranking", "label": "重排（Re-ranking）" }
+]
