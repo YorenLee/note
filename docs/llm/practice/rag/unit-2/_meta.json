@@ -1,3 +1,8 @@
 [
-  { "type": "file", "name": "retriever-architecture-overview", "label": "检索器架构综述" }
+  { "type": "file", "name": "retriever-architecture-overview", "label": "概览" },
+  { "type": "file", "name": "metadata-filtering", "label": "元数据过滤" },
+  { "type": "file", "name": "keyword-search", "label": "关键词搜索" },
+  { "type": "file", "name": "semantic-search", "label": "语义搜索" },
+  { "type": "file", "name": "hybrid-search", "label": "混合搜索" },
+  { "type": "file", "name": "retrieval-evaluation", "label": "检索评测" }
 ]
