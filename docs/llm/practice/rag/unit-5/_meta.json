@@ -1,0 +1,11 @@
+[
+  { "type": "file", "name": "module-overview", "label": "概览" },
+  { "type": "file", "name": "what-makes-production-challenging", "label": "生产环境的挑战" },
+  { "type": "file", "name": "rag-evaluation-strategies", "label": "RAG 评测策略" },
+  { "type": "file", "name": "logging-monitoring-observability", "label": "日志、监控与可观测性" },
+  { "type": "file", "name": "customized-evaluation", "label": "定制化评测" },
+  { "type": "file", "name": "quantization", "label": "量化（Quantization）" },
+  { "type": "file", "name": "cost-vs-response-quality", "label": "成本与回答质量" },
+  { "type": "file", "name": "security", "label": "安全" },
+  { "type": "file", "name": "multimodal-rag", "label": "多模态 RAG" }
+]
