@@ -7,6 +7,7 @@ import mermaid from 'rspress-plugin-mermaid';
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  base: process.env.RSPRESS_BASE ?? '/',
   root: 'docs',
   lang: 'zh',
   title: 'Yoren 的技术笔记',
