@@ -1,0 +1,12 @@
+[
+  { "type": "file", "name": "module-overview", "label": "概览" },
+  { "type": "file", "name": "transformer-architecture", "label": "Transformer 架构" },
+  { "type": "file", "name": "llm-sampling-strategies", "label": "LLM 采样策略" },
+  { "type": "file", "name": "choosing-your-llm", "label": "选择 LLM" },
+  { "type": "file", "name": "augmented-prompt", "label": "构建增强 Prompt" },
+  { "type": "file", "name": "advanced-prompt-techniques", "label": "进阶 Prompt 技巧" },
+  { "type": "file", "name": "handling-hallucinations", "label": "处理幻觉" },
+  { "type": "file", "name": "evaluating-llm-performance", "label": "评测 LLM 表现" },
+  { "type": "file", "name": "agentic-rag", "label": "Agentic RAG" },
+  { "type": "file", "name": "rag-vs-fine-tuning", "label": "RAG vs 微调" }
+]

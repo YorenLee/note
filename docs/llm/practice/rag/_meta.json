@@ -1,5 +1,6 @@
 [
   { "type": "file", "name": "index", "label": "概览" },
   { "type": "dir", "name": "unit-2", "label": "Information Retrieval and Search Foundations 信息检索和搜索基础", "collapsed": true },
-  { "type": "dir", "name": "unit-3", "label": "Information Retrieval with Vector Databases", "collapsed": true }
+  { "type": "dir", "name": "unit-3", "label": "Information Retrieval with Vector Databases", "collapsed": true },
+  { "type": "dir", "name": "unit-4", "label": "LLMs and Text Generation", "collapsed": true }
 ]
