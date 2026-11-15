@@ -127,3 +127,7 @@ flowchart TD
 **进阶架构** —— Agentic RAG、GraphRAG、Self-RAG
 
 随学习进度补充笔记。
+
+## 学习资料
+
+**第一手** —— [DeepLearning.AI · Retrieval-Augmented Generation](https://www.deeplearning.ai/courses/retrieval-augmented-generation)，本目录笔记都出自这套课程，按 Module 1–5 逐节整理。
