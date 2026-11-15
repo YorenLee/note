@@ -75,6 +75,45 @@
 - MAP：多个 query 的 AP 平均
 ```
 
+## 整体流程
+
+```mermaid
+flowchart TD
+    A[知识库文档] --> B[Chunking]
+    B --> C[Embedding]
+    B --> D[关键词索引]
+    C --> E[向量索引 HNSW]
+
+    F[用户 Query] --> G[Query Parsing]
+    G --> H[Keyword Search]
+    G --> I[Semantic Search]
+
+    D --> H
+    E --> I
+
+    H --> J[Hybrid Fusion]
+    I --> J
+
+    J --> K[Reranking]
+    K --> L[Top-K Context]
+    L --> M[LLM Generation]
+
+    subgraph Keyword
+      H1[BM25 / TF-IDF]
+      H --> H1
+    end
+
+    subgraph Semantic
+      I1[Bi-Encoder / ANN]
+      I --> I1
+    end
+
+    subgraph Reranker
+      K1[Cross-Encoder / ColBERT]
+      K --> K1
+    end
+```
+
 ## 学习路线
 
 **分块与嵌入（Chunking & Embedding）** —— 分块策略与嵌入模型选择，检索效果的第一道关
