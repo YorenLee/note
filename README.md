@@ -40,3 +40,25 @@ pnpm preview
 5. 页面顺序和侧边栏显示名称统一由相应目录的 `_meta.json` 管理。
 
 站点顶部导航由 `docs/_nav.json` 管理，全局配置位于 `rspress.config.ts`，主题样式位于 `styles/index.css`。
+
+## 思维导图
+
+````markdown
+```mindmap
+# 根节点
+## 分支
+### 叶子
+```
+````
+
+Markdown 大纲会渲染成可折叠、可缩放拖拽的思维导图（[markmap](https://markmap.js.org/)）。点击节点旁的小圆点折叠/展开，右上角工具条提供缩放、适配画布和按层级折叠。
+
+fence 后可以跟参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `height=480` | 画布高度，默认 420 |
+| `foldLevel=1` | 初始只展开到第几层，默认全部展开 |
+| `toolbar=false` | 隐藏右上角工具条 |
+
+实现见 `components/remark-mindmap.ts`（把代码块转成组件）与 `components/MindMap.tsx`（客户端渲染），在 `rspress.config.ts` 的 `markdown` 中注册。导图在浏览器端渲染，构建产物里是空容器。
