@@ -8,6 +8,7 @@
 
 - [吴恩达机器学习](./theory/andrew-ng/)
 - [Agent 核心概念](./theory/agent-concepts/)
+  - [Memory](./theory/agent-concepts/memory/)
 - [生成式人工智能随想笔记](./theory/genai-thoughts.md)
 
 ## 实践

@@ -1,0 +1,8 @@
+[
+  { "type": "file", "name": "index", "label": "概览" },
+  { "type": "file", "name": "why-ai-agents-need-memory", "label": "为什么 Agent 需要记忆" },
+  { "type": "file", "name": "constructing-the-memory-manager", "label": "构建 Memory Manager" },
+  { "type": "file", "name": "scaling-agent-tool-use-with-semantic-tool-memory", "label": "语义工具记忆" },
+  { "type": "file", "name": "memory-operations", "label": "记忆操作" },
+  { "type": "file", "name": "memory-aware-agent", "label": "Memory Aware Agent" }
+]
