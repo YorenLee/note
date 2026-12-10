@@ -60,7 +60,15 @@ flowchart TD
 
 ## Top-p 采样（nucleus sampling）
 
-按**累计概率**截断：从概率最高的 token 开始累加，达到阈值 p 就停。比如 top_p = 0.85，累加到超过 85% 为止。
+从概率最高的 token 开始累加。累计概率**首次达到或超过 `p`** 时停下，保留截至这一项的所有 token。下图取 `T=1`、`p=0.85`。
+
+```mermaid
+flowchart TD
+    Blue["blue 50%<br/>累计 50%"]
+    Blue --> Bright["加入 bright 25%<br/>累计 75%"]
+    Bright --> Clear["加入 clear 10%<br/>累计 85%，达到阈值"]
+    Clear --> Sample["保留 blue、bright、clear<br/>重新归一化后抽样"]
+```
 
 比 top-k 更动态：
 
@@ -68,6 +76,8 @@ flowchart TD
 - 模型不确定、分布平坦 → 候选池自动变大。
 
 所以 top-p 通常比 top-k 更灵活。
+
+同样设 `p=0.85`，如果先把温度降到 `0.5`，`blue` 和 `bright` 的累计概率约为 94.5%，候选数就从 3 个降到 2 个。
 
 ## 针对具体 token 的调整
 
