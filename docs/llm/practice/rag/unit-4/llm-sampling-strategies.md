@@ -44,7 +44,17 @@ LLM 每生成一个 token，都是一次**加权随机选择**。采样策略就
 
 ## Top-k 采样
 
-只从概率最高的 **k 个 token** 里选。比如 temperature 设为 1.1，同时限制 top 5。
+只从概率最高的 **k 个 token** 里选。下图取 `T=1`、`k=2`，按概率排名保留前两项。
+
+```mermaid
+flowchart TD
+    Ranked["按概率从高到低排序"]
+    Ranked -->|第 1–2 名| Kept["保留<br/>blue 50%，bright 25%"]
+    Ranked -.->|第 3–6 名| Dropped["排除<br/>clear、dark、gray、cloudy"]
+    Kept --> Sample["重新归一化后抽样<br/>blue 66.7%，bright 33.3%"]
+```
+
+保留项的原始概率合计 75%。各自除以 75% 后，采样概率重新加起来等于 100%。
 
 缺点：不管分布是什么形状，候选池大小都固定为 k。
 
