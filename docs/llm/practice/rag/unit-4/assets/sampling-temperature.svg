@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="306" viewBox="0 0 560 306" role="img" aria-labelledby="title description">
+  <title id="title">同一组候选在三个温度下的概率</title>
+  <desc id="description">T=0.5 时 blue 的概率最高，T=1.5 时六项概率更接近。</desc>
+  <style>
+    svg {
+      --background: #fff;
+      --text: #243447;
+      --grid: #b0bdca;
+      --cold: #1d4ed8;
+      --normal: #9a3412;
+      --warm: #047857;
+      color: var(--text);
+      font: 18px system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --background: #17212f;
+        --text: #e2e8f0;
+        --grid: #53677f;
+        --cold: #93c5fd;
+        --normal: #fdba74;
+        --warm: #6ee7b7;
+      }
+    }
+    .background { fill: var(--background); }
+    text { fill: currentColor; }
+    .grid { fill: none; stroke: var(--grid); }
+    .series { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .cold { stroke: var(--cold); }
+    .normal { stroke: var(--normal); stroke-dasharray: 8 5; }
+    .warm { stroke: var(--warm); stroke-dasharray: 2 5; }
+  </style>
+  <rect class="background" width="560" height="306"/>
+  <g aria-hidden="true">
+    <path class="series cold" d="M 72,22 H 106"/>
+    <text x="115" y="28">T=0.5</text>
+    <path class="series normal" d="M 226,22 H 260"/>
+    <text x="269" y="28">T=1</text>
+    <path class="series warm" d="M 380,22 H 414"/>
+    <text x="423" y="28">T=1.5</text>
+  </g>
+  <text x="12" y="54">概率（%）</text>
+  <path class="grid" d="M 65,71 H 505 M 65,117 H 505 M 65,163 H 505 M 65,209 H 505 M 65,255 H 505"/>
+  <g text-anchor="end">
+    <text x="54" y="77">80</text>
+    <text x="54" y="123">60</text>
+    <text x="54" y="169">40</text>
+    <text x="54" y="215">20</text>
+    <text x="54" y="261">0</text>
+  </g>
+  <polyline class="series cold" points="65,81.12 153,211.53 241,248.10 329,251.55 417,253.16 505,254.31"/>
+  <polyline class="series normal" points="65,140 153,197.50 241,232 329,238.90 417,243.50 505,248.10"/>
+  <polyline class="series warm" points="65,166.91 153,199.57 241,224.87 329,231.31 417,235.91 505,241.43"/>
+  <g text-anchor="middle">
+    <text x="65" y="285">blue</text>
+    <text x="153" y="285">bright</text>
+    <text x="241" y="285">clear</text>
+    <text x="329" y="285">dark</text>
+    <text x="417" y="285">gray</text>
+    <text x="505" y="285">cloudy</text>
+  </g>
+</svg>
