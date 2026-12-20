@@ -1,0 +1,12 @@
+[
+  {"type": "file", "name": "request", "label": "01 · Redis 为什么快"},
+  {"type": "file", "name": "structures", "label": "02 · Redis 底层数据结构"},
+  {"type": "file", "name": "data-types", "label": "03 · Redis 数据类型"},
+  {"type": "file", "name": "operations", "label": "04 · 内存管理"},
+  {"type": "file", "name": "persistence", "label": "05 · 持久化"},
+  {"type": "file", "name": "cache", "label": "06 · 缓存设计"},
+  {"type": "file", "name": "execution", "label": "07 · 并发控制"},
+  {"type": "file", "name": "reliability", "label": "08 · 高可用"},
+  {"type": "file", "name": "cluster", "label": "09 · 分布式集群"},
+  {"type": "file", "name": "interview", "label": "10 · 综合复习"}
+]

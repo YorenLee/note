@@ -1,6 +1,7 @@
 [
   { "type": "file", "name": "index", "label": "概览" },
   { "type": "file", "name": "elasticsearch", "label": "Elasticsearch" },
-  { "type": "file", "name": "redis", "label": "Redis" },
+  { "type": "file", "name": "redis", "label": "Redis 学习地图" },
+  { "type": "dir", "name": "redis-course", "label": "Redis 专题与面试", "collapsed": false },
   { "type": "file", "name": "nacos", "label": "Nacos" }
 ]
