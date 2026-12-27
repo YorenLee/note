@@ -43,6 +43,199 @@ MySQL 事务：订单号唯一约束 + 库存条件扣减 + 创建订单
 
 Redis 扣的是可抢额度，MySQL 扣的是实际库存。若预扣后进程退出，后台需要可追踪的预扣记录来核对订单。创建订单的事务一旦回滚，写在同一事务中的补偿任务也会消失。已存在的订单被取消时，可以把取消和创建补偿任务放在同一个成功提交的事务中。
 
+**课堂自测 · 复习改编 · 重复下单**　沿用上面的 10 个固定桶，预扣标记仍在。Node.js 调用下文的扣减脚本。
+
+```js
+const keys = ['stock:{42:1}', 'dedup:{42:1}:1001']
+const result = await cluster.eval(deduct, { keys })
+// Redis: EVAL <扣减脚本> 2 stock:{42:1} dedup:{42:1}:1001 → DUPLICATE
+```
+
+订单 1001 已在 Redis 预扣成功。MySQL 已提交订单，但成功响应没到浏览器。用户用同一订单号重试，Lua 返回 DUPLICATE。Node.js 接下来怎么判断页面该显示什么？
+
+- A. 直接告诉前端，抢购失败，请勿重复提交。
+- B. 直接告诉前端，抢购成功。
+- C. 根据订单编号查询 MySQL，再决定返回什么结果。
+
+<details>
+<summary>展开核对</summary>
+
+你选 C，正确。DUPLICATE 说明预扣标记存在，不能证明订单已提交。本例查 MySQL 主库确认订单已创建后，返回原订单的成功结果，无需再扣库存。
+
+</details>
+
+```js
+// Node.js 在重试请求中通过独立连接查询 MySQL 主库
+const [rows] = await db.execute(
+  'SELECT status FROM orders WHERE order_id = ?', [1001]
+)
+```
+
+**课堂自测 · 订单尚未提交**　第一次请求的 MySQL 事务还在执行，重试请求查主库暂时没有订单。能立即判定下单失败并补回库存吗？为什么？
+
+- A. 判定订单失败，立即补回 Redis 库存。
+- B. 删除幂等标记，允许用户重新下单。
+- C. 返回处理中，等待最终订单结果。
+
+<details>
+<summary>展开核对</summary>
+
+你选 C。DUPLICATE 只表示已有预扣标记。事务稍后可能提交，过早补偿会多出一件可售库存。删除标记又可能导致重复预扣。
+
+</details>
+
+**课堂自测 · 前端等待结果**　后端返回订单 1001 的状态为 PROCESSING，页面展示「抢购处理中」。怎样让前端知道最终结果？
+
+<details>
+<summary>展开核对</summary>
+
+你提出 SSE，方向正确。浏览器主动建立连接，后端确认最终状态后沿连接推送。也可以由前端定时查询，收到最终状态就停止。两者都只查状态，不重新提交订单。
+
+</details>
+
+```js
+// 浏览器：约定后端用默认 message 事件发送 JSON
+const events = new EventSource('/orders/1001/events')
+events.onmessage = ({ data }) => {
+  const { status } = JSON.parse(data)
+  document.querySelector('#status').textContent = status
+  if (['SUCCESS', 'FAILED'].includes(status)) events.close()
+}
+```
+
+```js
+// Node.js：已校验订单归属并建立 text/event-stream 响应
+// 收到订单处理完成通知，确认 MySQL 已提交后发送
+res.write('data: {"status":"SUCCESS"}\n\n')
+```
+
+首次连接或重连时，服务端应补发当前状态，避免错过断线期间的结果。订单处理和 SSE 分属不同实例时，需要共享通知渠道或查询状态。断线本身不能判定抢购失败。
+
+**课堂自测 · 跨实例通知**　浏览器的 SSE 连接在 A，B 提交了订单 1001。B 如何通知 A？
+
+<details>
+<summary>展开核对</summary>
+
+你想到 Redis Streams。它能保留消息供后续读取，但同一消费者组内，消息可能分给没有该 SSE 连接的实例。这里用 Pub/Sub 广播给在线订阅者，持有对应连接的实例负责推送。订单结果仍以 MySQL 为准。
+
+</details>
+
+```js
+// A：示例只展示订单 1001。sub 为已连接的专用订阅客户端，res 为已鉴权的 SSE 响应
+await sub.subscribe('order:1001', status => {
+  res.write('data: ' + JSON.stringify({ status }) + '\n\n')
+})
+// Redis: SUBSCRIBE order:1001
+
+// B：MySQL 提交成功后，用已连接的 pub 发布
+await pub.publish('order:1001', 'SUCCESS')
+// Redis: PUBLISH order:1001 SUCCESS
+```
+
+**记忆口诀：Pub/Sub 像广播，Streams 像消息记录。**
+
+**课堂自测 · 通知丢失**　B 发布订单成功通知时，A 和 Redis 的订阅连接恰好断开。A 重新订阅后，应该怎样让仍在等待的浏览器看到最终结果？
+
+<details>
+<summary>展开核对</summary>
+
+你提出前端轮询。A 与 Redis 断开时，浏览器到 A 的 SSE 可能还连着，不能只等 SSE 报错。页面进入处理中就启动超时计时，若迟迟未收到终态，主动查订单状态，别重新提交订单。
+
+</details>
+
+```js
+// 浏览器：已有 SSE 连接 events。示例间隔 3 秒，实际可逐步延长
+let done = false
+function update(status) {
+  if (done || !['SUCCESS', 'FAILED'].includes(status)) return
+  done = true
+  clearTimeout(timer)
+  events.close()
+  document.querySelector('#status').textContent = status
+}
+async function poll() {
+  try {
+    const res = await fetch('/orders/1001/status')
+    if (res.ok) update((await res.json()).status)
+  } catch { /* 网络错误不等于订单失败 */ }
+  if (!done) timer = setTimeout(poll, 3000)
+}
+let timer = setTimeout(poll, 3000)
+events.onmessage = e => update(JSON.parse(e.data).status)
+```
+
+**记忆口诀：推送保证实时性，轮询负责兜底，数据库确认最终结果。**
+
+**课堂自测 · 轮询压力**　10 万个页面都在等结果，如果每个页面每秒查一次，状态接口会收到多少 QPS？如果每次都直接查 MySQL，会把什么问题重新带回来？你会怎么优化？
+
+<details>
+<summary>展开核对</summary>
+
+你提出先查 Redis。每秒约 10 万次查询，全部直查 MySQL 会让数据库再次承受入口压力。只给预扣成功的请求开启等待流程，状态接口先读 Redis。注意每秒 10 万次抢购不等于有 10 万人需要轮询。
+
+</details>
+
+```js
+// Node.js 状态接口，假设已校验订单归属
+const status = await redis.get('order:1001:status') // GET order:1001:status → PROCESSING
+if (status !== null) return { status }
+// 未命中再核实 MySQL 订单状态
+```
+
+**课堂自测 · 状态缓存过期**　MySQL 已提交订单，Redis 里却还是 PROCESSING。假设后端只在缓存未命中时查库，这个键没有过期时间，也没有其他更新。前端一直轮询能看到 SUCCESS 吗？为什么？怎么解决？
+
+<details>
+<summary>展开核对</summary>
+
+你提出设置过期时间。没有更新和过期机制时，每次都命中旧值。TTL 到期后，下一次 GET 返回空，由 Node.js 回源查询 MySQL。TTL 不会自动刷新状态。提交后主动删除旧缓存能缩短等待，TTL 在删除失败时兜底。
+
+</details>
+
+```js
+// Node.js 第 0 秒写缓存，Redis 执行 SET order:1001:status PROCESSING EX 30
+await redis.set('order:1001:status', 'PROCESSING', { EX: 30 })
+// 第 2 秒 MySQL 提交成功，若只靠 TTL，第 3 秒 GET 仍返回 PROCESSING
+```
+
+**课堂自测 · 提交后主动失效**　第 0 秒缓存 PROCESSING，TTL 30 秒，第 2 秒 MySQL 提交成功。SSE 通知丢失，前端每 3 秒轮询，读取不续期。要让第 3 秒的查询看到 SUCCESS，提交后可以主动做什么？
+
+<details>
+<summary>展开核对</summary>
+
+你答对了。先提交 MySQL，再删除订单状态缓存。假设删除成功且没有旧值回填，第 3 秒轮询未命中，查主库即可看到 SUCCESS。
+
+</details>
+
+```js
+// 第 2 秒，Node.js 处理订单
+await connection.commit() // MySQL COMMIT
+await redis.del('order:1001:status') // Redis DEL order:1001:status → 1
+// 第 3 秒，状态接口执行 GET order:1001:status → null
+// MySQL 主库 SELECT status FROM orders WHERE order_id = 1001 → SUCCESS
+```
+
+**课堂自测 · 状态缓存和预扣标记**　同一笔订单还有预扣标记 dedup:{42:1}:1001。删除状态缓存时，要不要顺手把这个标记也删掉？如果用户立即重试会怎样？
+
+- 方案 A：两个 Key 全部删除。
+- 方案 B：只删除订单状态缓存，保留幂等标记。
+
+<details>
+<summary>展开核对</summary>
+
+你选 B，指出删掉标记后重试可能重复扣减。状态缓存可以从 MySQL 重建。预扣标记要覆盖重试窗口，否则即使数据库唯一约束挡住重复订单，Redis 仍可能多扣一件。
+
+</details>
+
+```js
+// Node.js 重试提交同一订单，仍路由到 1 号桶
+const keys = ['stock:{42:1}', 'dedup:{42:1}:1001']
+await cluster.eval(deduct, { keys })
+// Redis: EVAL <扣减脚本> 2 stock:{42:1} dedup:{42:1}:1001 → DUPLICATE
+// 库存保持 99，Node.js 查 MySQL 返回原订单结果
+```
+
+**记忆口诀：删状态缓存，让查询读到新结果。留预扣标记，让重试不再扣库存。**
+
 ## 秒杀系统的技术演进过程
 
 | 遇到的问题 | 解决方案 | 对应课程 |

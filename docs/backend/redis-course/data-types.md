@@ -468,6 +468,109 @@ Node.js 直接向 Redis 查询 [`SISMEMBER favorites:7 42`](https://redis.io/doc
 
 ### HyperLogLog 怎样估算独立访客数
 
+#### HyperLogLog 知识体系总结
+
+```text
+HyperLogLog
+├── 解决问题：海量数据去重计数
+├── 优点：内存占用小，核心结构最多约 12 KB
+├── 局限
+│   ├── 标准误差约 0.81%，单次误差可能更大
+│   ├── 无法查询具体用户是否来过
+│   └── 无法从合并结果拆回每日统计
+├── 核心命令
+│   ├── PFADD   添加统计元素
+│   ├── PFCOUNT 估算一个或多个键的去重数量
+│   └── PFMERGE 合并统计信息并保存
+└── 应用场景
+    ├── 网站独立访客 UV
+    ├── 商品独立访问人数
+    └── 活动参与人数估算
+```
+
+<details>
+<summary>面试追问 · 统计网站 UV 时，为什么选择 HyperLogLog？</summary>
+
+HyperLogLog 是一种用于估算去重数量的概率型数据结构。它不保存完整的访客 ID 集合，访客量很大时也能控制内存占用。运营看趋势、允许少量误差时适合用它。如果要查某个用户是否访问过，或要求人数精确，我会用 Set 等能保留成员信息的方案。
+
+</details>
+
+```js
+// Node.js，用空集合演示同一用户重复打开
+await redis.sAdd('uv:today', 'user:7') // SADD uv:today user:7 → 1
+await redis.sAdd('uv:today', 'user:7') // SADD uv:today user:7 → 0
+await redis.sCard('uv:today') // SCARD uv:today → 1
+```
+
+**课堂自测 · 访客集合的代价**　运营只想知道今天大约有多少人打开 Shrimp，允许少量误差，也不查具体访客。用 Set 保存所有访客 ID，人数从 10 万涨到 1000 万时，主要代价是什么？
+
+<details>
+<summary>展开核对</summary>
+
+你指出会形成大 Key。一个 Set 保存千万个不同 ID，内存随访客数增长。SCARD 直接取数量，代价主要在存储和全量读取、迁移等操作。
+
+</details>
+
+```js
+// Node.js，另用独立的 HyperLogLog 键
+await redis.pfAdd('hll:today', ['user:7', 'user:7', 'user:8'])
+// PFADD hll:today user:7 user:7 user:8
+await redis.pfCount('hll:today') // PFCOUNT hll:today → 估计约 2 人
+```
+
+**课堂自测 · 跨天去重**　运营要把周一和周二的 UV 合成两天的独立访客数。两天有重复访客，直接把两次 PFCOUNT 的结果相加会有什么问题？
+
+<details>
+<summary>展开核对</summary>
+
+你指出两天有重复访客。即使每天人数完全准确，相加也会重复计算。若真实人数为 100 万、120 万，交集为 30 万，实际并集就是 190 万。HyperLogLog 合并后估算这个并集，仍可能有误差。
+
+</details>
+
+```js
+// Node.js，单机 Redis 示例
+const uv = await redis.pfCount(['uv:mon', 'uv:tue'])
+// PFCOUNT uv:mon uv:tue → 估算两天的去重人数
+```
+
+**记忆口诀：先合并，再估算。**
+
+**课堂自测 · 只保留日报**　如果每天只把 PFCOUNT 得到的数字存进 MySQL，再删除每天的 HyperLogLog，月底还能仅凭这些数字算出整月去重 UV 吗？为什么？
+
+<details>
+<summary>展开核对</summary>
+
+你判断不能。两天各有 100 人，可能是同一批人，也可能完全不同。日报相同，两天去重人数却可以是 100 或 200。
+
+</details>
+
+若只需自然月 UV，每天在删除当天统计结构前，把它合并进当月的 HyperLogLog。以下以单机 Redis 为例。
+
+```js
+await redis.pfMerge('uv:dec', ['uv:dec', 'uv:dec:03'])
+// PFMERGE uv:dec uv:dec uv:dec:03 → OK，合并原月累计和当天统计
+const monthUV = await redis.pfCount('uv:dec') // PFCOUNT uv:dec → 月去重人数估计
+```
+
+**课堂自测 · 月统计能拆回一周吗？**　如果只保留 12 月整月的 HyperLogLog，删掉每天的统计结构，运营还能单独查询 12 月 3 日到 9 日的去重人数吗？
+
+<details>
+<summary>展开核对</summary>
+
+你判断统计不出来。整月的 HyperLogLog 没保留每位访客出现的日期，无法从合并结果里拆出某一周。需要按天自由选区间时，保留查询期内每天的 HyperLogLog。
+
+</details>
+
+```js
+// 单机 Redis，包含 3 日和 9 日
+const keys = ['03','04','05','06','07','08','09'].map(d => 'uv:dec:' + d)
+const uv = await redis.pfCount(keys)
+// PFCOUNT uv:dec:03 uv:dec:04 uv:dec:05 uv:dec:06 uv:dec:07 uv:dec:08 uv:dec:09
+// 返回这 7 天合并后的去重人数估计
+```
+
+**记忆口诀：按天存，按需合并。**
+
 **课堂自测 · 暂缓 · HyperLogLog**　只保留去重人数估计，能准确回答用户 7 是否访问过吗？
 
 <details>
@@ -565,9 +668,326 @@ C 的前两位是 0，第 3 位就遇到了 1，后面的位不用再看。用 J
 
 </details>
 
+## 从聊天文字认识 Redis Stream
+
+### Redis Streams 知识体系总结
+
+```text
+Redis Streams
+├── 数据怎么存：同一个键下，按 ID 追加多条事件
+│   ├── XADD：追加记录，* 让 Redis 生成 ID
+│   └── XRANGE：按 ID 范围读取已保留的记录
+├── 新消息怎么读：XREAD 从指定 ID 之后读取
+│   ├── COUNT：每个流一批最多读多少条
+│   ├── BLOCK：没有新消息时等多久，有消息立即返回
+│   └── 持续读取：每批更新 lastId，再次发起 XREAD
+├── Shrimp 聊天如何恢复
+│   ├── 同页重连：传 lastEventId，补读后续事件
+│   ├── 新标签页：恢复工作流快照，跳过已显示的重放前缀
+│   └── 接收和显示：SSE 传事件，TokenBuffer 控制渲染进度
+└── 消费组（了解即可）
+    ├── XGROUP 创建组，XREADGROUP 在组内分配新任务
+    └── XACK 确认处理完成，超时接管留待需要时复习
+```
+
+**当前复习重点：XADD 负责写，XREAD 负责读，BLOCK 负责等，ID 负责记录进度，SSE 负责推送。**
+
+**Shrimp 聊天流程**
+
+```text
+AI 生成增量 → XADD 写入 Redis Stream
+  ├── 实时读取：Node.js 循环 XREAD BLOCK → SSE → 前端记 ID、去重、渲染
+  └── 新页恢复：请求快照 → 展示已有内容 → 接收后续增量
+```
+
+<details>
+<summary>面试追问 · 已经有 SSE，为什么还要 Redis Stream？</summary>
+
+SSE 把事件推给当前连接的浏览器。连接断开后，服务端还需要知道有哪些内容可以补发。Redis Stream 给每条事件分配 ID 并保留记录，服务端可以从浏览器最后收到的 ID 之后继续读。若记录已被清理，就需要快照或持久化记录兜底。
+
+</details>
+
+Streaming（流式传输）描述文字分段到达的过程。Redis Stream（消息流）是 Redis 的一种数据类型，像一份按顺序追加的事件记录，每条记录有自己的 ID。可以从某个 ID 之后继续读。浏览器逐段显示文字并不要求使用 Redis。
+
+```js
+// Node.js 示意，假设 chat:7 是空的 Stream
+await redis.xAdd('chat:7', '*', { text: '你好' })
+// Redis: XADD chat:7 * text 你好 → 自动生成一个 ID
+```
+
+同一个键再追加两次后，内容示意如下：
+
+```text
+chat:7
+101-0  你好
+102-0  ，我是
+103-0  小林
+```
+
+**课堂自测 · SET 会追加吗？**　同一个聊天键连续执行三次 SET，依次写入「你好」「，我是」「小林」。最后 GET 能读到完整的「你好，我是小林」吗？为什么？ 你会选「你好，我是小林」还是「小林」？
+
+```js
+// 另用一个 String 键做对照
+await redis.set('chat:8', '你好')   // SET chat:8 你好
+await redis.set('chat:8', '，我是') // SET chat:8 ，我是
+await redis.set('chat:8', '小林')   // SET chat:8 小林
+await redis.get('chat:8')           // GET chat:8
+```
+
+<details>
+<summary>展开核对</summary>
+
+你选「你好，我是小林」，因为 GET 要等三个 await 完成。顺序对，但 SET 和 JS 变量赋值一样，会替换旧值。三次写入后键里的值依次是「你好」→「，我是」→「小林」，最后 GET 只返回「小林」。
+
+</details>
+
+**课堂答疑 · String 也能追加吗？** 复习第二课 SDS 时用过的 APPEND。假设 chat:9 一开始不存在。
+
+```js
+await redis.append('chat:9', '你好')   // APPEND chat:9 你好
+await redis.append('chat:9', '，我是') // APPEND chat:9 ，我是
+await redis.append('chat:9', '小林')   // APPEND chat:9 小林
+await redis.get('chat:9')              // GET chat:9 → "你好，我是小林"
+```
+
+**SET 像赋值，APPEND 像字符串 +=，XADD 像数组 push。**
+
+APPEND 得到一个字符串，无法仅凭结果知道每次追加的边界。XADD 为每条记录保留独立 ID，方便按 ID 续读。
+
+```js
+// 从空键开始，完整演示上面的 Stream 示例
+await redis.xAdd('chat:7', '*', { text: '你好' })   // XADD chat:7 * text 你好
+await redis.xAdd('chat:7', '*', { text: '，我是' }) // XADD chat:7 * text ，我是
+await redis.xAdd('chat:7', '*', { text: '小林' })   // XADD chat:7 * text 小林
+```
+
+**课堂自测 · 追加与续读**　chat:7 最初为空。三次 XADD 完成后，Stream 中有几条记录？第一条「你好」还在吗？前端已收到「你好，我是」，断线后只想补「小林」，APPEND 和 XADD 哪个更方便？
+
+<details>
+<summary>展开核对</summary>
+
+你选 XADD，注意到前端已有前两段。三次追加的记录都保留，各自有 ID。APPEND 也能另记字节位置，但不会自动保留每段消息的边界。
+
+</details>
+
+```js
+// Node.js 用浏览器传回的 lastId 读取后续记录
+await redis.xRead([{ key: 'chat:7', id: lastId }])
+// Redis: XREAD STREAMS chat:7 <lastId>
+```
+
+**课堂自测 · 续读位置**　浏览器已收到 101-0「你好」和 102-0「，我是」，只缺 103-0「小林」。XREAD 只读取指定 ID 之后的消息，重连时 lastId 应传 102-0 还是 103-0？
+
+追问：如果只收到第一条「你好」，重连时传哪个 ID？Redis 返回哪些消息？
+
+<details>
+<summary>展开核对</summary>
+
+收到两条时传 102-0，只补小林。只收到第一条时传 101-0，返回 102-0「，我是」和 103-0「小林」。记最后收到的 ID，无需猜下一条编号。
+
+</details>
+
+```js
+await redis.xRead([{ key: 'chat:7', id: '101-0' }])
+// XREAD STREAMS chat:7 101-0 → 102-0「，我是」、103-0「小林」
+await redis.xRead([{ key: 'chat:7', id: '103-0' }])
+// XREAD STREAMS chat:7 103-0
+```
+
+**课堂自测 · 默认读取**　已读到 103-0，暂时没有新消息。执行不带 BLOCK 的 XREAD STREAMS chat:7 103-0，会立即返回空，还是等下一条消息到了才返回？
+
+- A. 立即返回空，因为没有新消息。
+- B. 一直等待，直到有新消息才返回。
+
+<details>
+<summary>展开核对</summary>
+
+你选 A，正确。默认 XREAD 不等新消息，Redis 返回 nil，node-redis 收到 null。
+
+</details>
+
+**记忆口诀：记录最后收到的 ID，读取这个 ID 之后的消息。**
+
+### 等待下一段文字
+
+```js
+// 第 0 秒，Node.js 用专用连接读取
+const messages = await reader.xRead(
+  [{ key: 'chat:7', id: '103-0' }], { BLOCK: 5000 }
+)
+// Redis: XREAD BLOCK 5000 STREAMS chat:7 103-0
+```
+
+```js
+// 第 2 秒，另一个连接写入，示例使用显式 ID
+await writer.xAdd('chat:7', '104-0', { text: '！' })
+// Redis: XADD chat:7 104-0 text ！ → 104-0
+```
+
+BLOCK 的单位是毫秒。等待的是这条连接上的读取请求，Redis 仍能处理其他连接的命令。
+
+**课堂自测 · 等待上限**　第 0 秒开始 XREAD BLOCK 5000，第 2 秒另一个连接追加 104-0「！」。读取请求在第 2 秒还是第 5 秒返回？为什么？
+
+- A. 第 2 秒。
+- B. 第 5 秒。
+
+<details>
+<summary>展开核对</summary>
+
+你选 B，把等待上限理解成了固定延时。正确答案是 A。第 2 秒已有 ID 大于 103-0 的消息，Redis 就返回 104-0「！」。如果一直没有新消息，约 5 秒后才返回空。
+
+</details>
+
+**记忆口诀：有消息就返回，没消息才等到超时。** 这里说的是 BLOCK 5000，时间单位为毫秒。
+
+```js
+// 第 3 秒，写入端继续追加
+await writer.xAdd('chat:7', '105-0', { text: '今天' })
+// Redis: XADD chat:7 105-0 text 今天 → 105-0
+```
+
+**课堂自测 · 一次读取能持续收消息吗？**　第 2 秒这次 XREAD 已返回 104-0。第 3 秒又写入 105-0，Node.js 没有再发读取命令。它会自动收到 105-0 吗？
+
+- A. 会，因为已经建立了连接。
+- B. 不会，需要重新执行 XREAD。
+
+<details>
+<summary>展开核对</summary>
+
+你选 A。正确答案是 B。连接可以复用，但第 2 秒这条命令已经返回，await 等待的 Promise 已完成。第 3 秒的 XADD 只把消息追加到 Stream，不会主动推给这个读者。
+
+</details>
+
+**记忆口诀：连接可以复用，一次 XREAD 只返回一批。**
+
+```js
+// 第 4 秒，Node.js 复用原来的连接，从上次读到的 ID 继续
+const next = await reader.xRead(
+  [{ key: 'chat:7', id: '104-0' }], { BLOCK: 5000 }
+)
+// Redis: XREAD BLOCK 5000 STREAMS chat:7 104-0
+```
+
+**课堂答疑 · 已经写入的消息还要等吗？**　第 3 秒 105-0「今天」已写入且仍保留。第 4 秒才从 104-0 再发 XREAD BLOCK 5000，会立即读到「今天」还是再等一条新消息？为什么？
+
+直接返回 105-0「今天」。Redis 先找 ID 大于 104-0 的现有消息，找不到才考虑等待。
+
+### XREAD 和 BLOCK 速查
+
+```text
+Node.js 读取端 → Redis：XREAD BLOCK 5000 STREAMS chat:7 103-0
+另一个连接写入 → Redis：XADD chat:7 104-0 text ！ → 104-0
+Redis → 读取端：104-0「！」，本次读取结束
+Node.js → 浏览器：SSE 推送「！」
+Node.js → Redis：XREAD BLOCK 5000 STREAMS chat:7 104-0
+```
+
+不同页面各自续读。消费组只需了解同组分工，库存补偿接管暂缓。
+
+```text
+XREAD COUNT 10 BLOCK 5000 STREAMS chat:7 104-0
+```
+
+| 参数 | 含义 |
+| --- | --- |
+| XREAD | 读取指定 ID 之后的记录，不删除记录 |
+| COUNT 10 | 这个流一次最多取 10 条，不需要凑满 |
+| 不写 BLOCK | 没有可读消息就返回 nil，Node.js 收到 null |
+| BLOCK 5000 | 没有可读消息时最多等约 5 秒 |
+| BLOCK 0 | 没有可读消息就一直等，直到有消息或等待被中断 |
+| STREAMS chat:7 | 指定要读取的流 |
+| 104-0 | 上次读到的位置，不包含这条 |
+| 0-0 | 从最早仍保留的记录开始 |
+| $ | 以命令执行时的末尾为起点，只关心之后的新消息。不要每轮都重设为 $ |
+
+**记忆口诀：先查再等，读完再问。**
+
+```js
+// Node.js：reader 是专用 Redis 连接，示例从 104-0 继续
+let lastId = '104-0'
+while (true) {
+  const streams = await reader.xRead(
+    [{ key: 'chat:7', id: lastId }],
+    { COUNT: 10, BLOCK: 5000 }
+  )
+  if (!streams) continue // 超时，保留原来的位置
+  for (const item of streams[0].messages) {
+    console.log(item.message.text)
+    lastId = item.id
+  }
+}
+// 第一轮 XREAD COUNT 10 BLOCK 5000 STREAMS chat:7 104-0 → 105-0「今天」
+// 下一轮 XREAD COUNT 10 BLOCK 5000 STREAMS chat:7 105-0
+```
+
+示例只展示读取循环。真实聊天服务需要处理生成结束、连接关闭与错误。XREAD 负责从 Redis 取记录，SSE 负责把记录发给浏览器。
+
 ## 断线后还要补消息吗
 
 在 [Shrimp 的 Redis Stream 与 SSE](../../llm/practice/workplace/shrimp-agent-loop-sse-workflow-rendering.md) 这条聊天链路里，服务端把事件按顺序写入 Redis Stream，再通过 SSE 将事件持续推送给浏览器。为了方便推演，假设只有三条文本事件，每条都带着它在 Stream 里的消息 ID。
+
+### Shrimp 每收到一条消息，地址栏都会变吗？
+
+不会。Widget 的 transport 更新接收进度，已经发出的 SSE 请求 URL 不变。重连时才把最新进度放进新的后台请求。下面的路径和 ID 是示意。
+
+```js
+// 浏览器：收到事件时记录位置
+lastEventId = event.lastEventId
+// 断线重连时发起新的后台请求
+const params = new URLSearchParams({ workflowId, lastEventId })
+await fetch('/api/events?' + params)
+```
+
+浏览器地址栏显示当前页面，开发者工具 Network 面板显示后台请求。更新变量不会让页面跳转。
+
+### 复制聊天地址到新标签页，为什么还能接着看？
+
+新页有自己的 JS 内存和 SSE 连接。按 [Shrimp 的恢复流程](../../llm/practice/workplace/shrimp-agent-loop-sse-workflow-rendering.md)，打开同一会话后，可以用工作流快照恢复已有文字，再订阅同一个 workflow 的事件。没有传 lastEventId 时，服务端默认从 0 读取仍保留的消息。页面跳过快照已覆盖的文字前缀，只播放新增部分。
+
+```text
+快照恢复：你好，我是
+流中重放：你好 / ，我是 / 小林
+页面新增：小林
+```
+
+**课堂答疑 · 已有内容会一次性返回吗？** 从显示效果看，快照里已有的文字会直接呈现。新页面把 TokenBuffer 的动画游标放在这段文字末尾，后续只对新增文字播放动画。项目笔记能确认恢复方式，不能据此推断所有历史都由一次 HTTP 请求返回。
+
+```js
+// 前端概念示意：快照已有的部分直接显示
+const text = '你好，我是'
+let animationCursor = text.length
+// 重放时跳过已恢复的前缀，从「小林」开始播放
+```
+
+工作流快照是页面恢复数据，和 Redis RDB 快照用途不同。项目笔记未明确新页从哪个接口取得 workflowId。
+
+### Shrimp 每生成一段文字就保存一次完整快照吗？
+
+核对本地 Shrimp b0cd7ad225 的普通聊天路径。生成时向 Redis Stream 追加增量事件。新页请求快照时，服务端读取已有事件，按顺序合成当时的页面状态，返回给前端。运行中的快照不写入终态缓存。
+
+```js
+// 快照接口核心逻辑节选
+const events = await readLiveEventsWithinDeadline(workflowId)
+const snapshot = materializeChatStreamSnapshot(events)
+// chat-snapshot-cache.ts 的写入保护
+if (snapshot.status === "streaming") return
+```
+
+- XRANGE 读取已产生的事件来恢复现状，XREAD BLOCK 继续等后续增量。
+- 结束后可把合成结果缓存到 Redis 的 `chat:snapshot:${workflowId}`。数据库 tasks 保存步骤和工具调用，可用于重建快照，不代表每段文字都写一份完整快照。
+- 源码位置：`src/app/api/v1/workflows/[workflowId]/snapshot/route.ts` 与 `src/server/redis/chat-snapshot-cache.ts`。
+
+### XADD、XREAD 和 BLOCK 就够了吗？
+
+实时部分的最小循环是写端 XADD，读端反复 XREAD，带上最后收到的 ID。BLOCK 是 XREAD 的等待参数。恢复已有状态还可用 XRANGE 读取历史事件。
+
+```js
+// Node.js 示意：读取当前保留的历史记录
+const events = await redis.xRange('chat:7', '-', '+')
+// Redis: XRANGE chat:7 - + → 按 ID 从小到大返回现有记录
+```
+
+**生成过程中存增量，需要恢复时做合并，生成结束后缓存完整结果。**
 
 ### 重连时，浏览器知道哪个编号
 
@@ -655,6 +1075,29 @@ sequenceDiagram
 | 各自用 `XREAD` 从 `100-0` 之后读 | 订单 42 | 订单 42 |
 | 同组用 `XREADGROUP` 只领新任务 | 订单 42 | 暂无新任务 |
 
+### 用消费组分发库存补偿任务
+
+订单 1001 预扣后确认下单失败，需给商品 42 的 1 号桶补 1 件。A、B 是运行同一份代码的两个 Node.js 进程。各自从 0-0 执行 XREAD 会读到同一条消息。改成同组领取后，Redis 记录本组已分配的消息。
+
+```js
+// 初始化一次，0-0 表示从已有记录开头开始，MKSTREAM 在流不存在时创建
+await redis.xGroupCreate('jobs', 'restore', '0-0', { MKSTREAM: true })
+// XGROUP CREATE jobs restore 0-0 MKSTREAM → OK
+await redis.xAdd('jobs', '*', { orderId: '1001', productId: '42', bucket: '1', qty: '1' })
+// XADD jobs * orderId 1001 productId 42 bucket 1 qty 1 → 示例 ID 101-0
+```
+
+```js
+// 两个进程各调用一次，假设只有这条任务，A 先到
+const take = name => redis.xReadGroup('restore', name, { key: 'jobs', id: '>' })
+await take('A') // XREADGROUP GROUP restore A STREAMS jobs > → 101-0
+await take('B') // XREADGROUP GROUP restore B STREAMS jobs > → null
+```
+
+**独立读，各看一份；同组领，分工处理。** `>` 只取本组尚未分配的新消息。领取不代表业务已完成，重复处理仍需幂等保护。
+
+**课堂自测 · 按需暂缓**　A 领到订单 1001 的补偿消息后，还没补库存就退出。B 仍用 > 只领新消息，能自动拿到 A 的这条任务吗？为什么？
+
 ### XACK 到底移除了什么
 
 **课堂答疑 · A 先确认，还没发货就崩溃了，B 能接管吗？** 你判断不能，理由是「Redis 已经移除了 42」。这里有两个编号。`42` 是订单号，`101-0` 是这条发货消息在 Stream 里的 ID。[`XACK`](https://redis.io/docs/latest/commands/xack/) 按消息 ID 移除当前消费组的待确认记录。
@@ -677,6 +1120,13 @@ Redis 只知道 A 已经确认，无法判断仓库有没有收到请求。原�
 1. A 领取消息 `101-0`，仓库成功为订单 42 创建了发货单。
 2. A 还没来得及执行 `XACK` 就崩溃了，这条消息仍在待确认列表中。
 3. B 在超时后接管消息，又向仓库提交了订单 42 的发货请求。
+
+```js
+// Node.js 伪代码，A 和 B 执行同一段逻辑
+await warehouse.ship({ orderId: 42 }) // A 成功后退出，B 接管后重试
+await redis.xAck('orders', 'shipping', '101-0')
+// Redis: XACK orders shipping 101-0；A 没执行到这里
+```
 
 **仓库应该用进程名还是订单号识别这两次请求属于同一次发货？**
 
