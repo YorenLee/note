@@ -4,4 +4,5 @@
 
 - [Elasticsearch](./elasticsearch.md)
 - [Redis](./redis.md)
+- [MySQL 学习地图](./mysql.md)
 - [Nacos](./nacos.md)
