@@ -97,7 +97,7 @@ CREATE INDEX idx_orders_user_id ON orders (user_id);
 
 </details>
 
-### 下一步推演 · 联合索引
+### 课堂推演 · 联合索引已答 A
 
 把索引改成：
 
@@ -112,7 +112,41 @@ ON orders (user_id, created_at);
 - B. 联合索引只能帮助插入，不能影响查询顺序
 - C. 只要表有 5000 万行，MySQL 仍然必须扫描全部订单
 
-请先选一个，并说说联合索引的两个字段分别解决了什么。
+你的判断是 **A**。
+
+<details>
+<summary>展开讲解与面试表达</summary>
+
+联合索引按 `(user_id, created_at)` 的字典序组织。`user_id = 42` 会对应 B+Tree 中的一段连续范围，范围内部再按 `created_at` 排列。MySQL 可以从这段范围的时间较新一端倒序读取，拿到 20 行后停止。
+
+这个索引同时缩小了筛选范围、提供了时间顺序，并让 `LIMIT 20` 有机会提前停止。查询还需要 `status` 和 `total_amount`，所以读取这些列时仍可能回表。联合索引主要避免了无关用户扫描和额外排序。
+
+**面试表达**　等值条件放在联合索引前部，能先确定连续范围，后续字段可以在范围内提供排序顺序。`LIMIT` 只有在访问路径已经按目标顺序读取时，才有机会提前停止。
+
+</details>
+
+### 下一步推演 · 联合索引的字段顺序
+
+现在有两个候选索引：
+
+```sql
+(user_id, created_at)
+(created_at, user_id)
+```
+
+对于下面的查询，哪一个更适合？
+
+```sql
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20
+```
+
+- A. 两个索引效果相同
+- B. `(user_id, created_at)` 更适合，因为先按等值条件缩小范围，再利用时间顺序
+- C. `(created_at, user_id)` 更适合，因为排序字段应该放在第一位
+
+请先选一个并说明理由。
 
 ## 知识体系总结
 
