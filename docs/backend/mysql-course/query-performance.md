@@ -62,7 +62,7 @@ const [rows] = await pool.execute(
 
 </details>
 
-### 下一步推演 · 只加 `user_id` 索引
+### 课堂推演 · 单列索引已答 C，纠偏为 B
 
 现在增加一个索引：
 
@@ -76,7 +76,43 @@ CREATE INDEX idx_orders_user_id ON orders (user_id);
 - B. 能先找到用户 42 的订单，但仍可能回表并按 `created_at` 排序
 - C. 查询会变成主键查找，只读取一行
 
-请先选一个，并说明这个索引解决了哪一步，哪些工作还没有解决。
+你的选择是 **C**，并指出还不清楚索引解决了哪一步。正确答案是 **B**。
+
+<details>
+<summary>展开讲解与纠偏</summary>
+
+`INDEX(user_id)` 是按 `user_id` 排列的二级索引。它能先找到 `user_id = 42` 对应的一段索引记录，减少无关用户的扫描。
+
+索引叶子节点主要保存 `user_id` 和主键 `id`。查询还需要 `status`、`total_amount`、`created_at`，所以 MySQL 得到主键后要回到聚簇索引取完整行，这一步叫回表。索引本身没有按 `created_at` 排序，拿到候选行后仍可能需要排序。
+
+```text
+按 user_id 找到候选订单
+→ 根据主键回表
+→ 取出 created_at
+→ 按 created_at 排序
+→ 返回最新 20 行
+```
+
+单列索引解决的是缩小筛选范围，没有同时解决按时间排序。优化器还会根据统计信息判断是否值得使用它。如果某个用户占了表中很大比例，使用索引后大量回表，成本可能接近甚至高于全表扫描。
+
+</details>
+
+### 下一步推演 · 联合索引
+
+把索引改成：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+下面哪种说法更准确？
+
+- A. MySQL 可以定位到用户 42 的索引范围，按 `created_at` 从新到旧读取，并在拿到 20 行后停止
+- B. 联合索引只能帮助插入，不能影响查询顺序
+- C. 只要表有 5000 万行，MySQL 仍然必须扫描全部订单
+
+请先选一个，并说说联合索引的两个字段分别解决了什么。
 
 ## 知识体系总结
 
