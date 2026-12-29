@@ -125,7 +125,7 @@ ON orders (user_id, created_at);
 
 </details>
 
-### 下一步推演 · 联合索引的字段顺序
+### 课堂推演 · 联合索引字段顺序已答 B
 
 现在有两个候选索引：
 
@@ -145,6 +145,43 @@ LIMIT 20
 - A. 两个索引效果相同
 - B. `(user_id, created_at)` 更适合，因为先按等值条件缩小范围，再利用时间顺序
 - C. `(created_at, user_id)` 更适合，因为排序字段应该放在第一位
+
+你的判断是 **B**，并说明先找到 `user_id`，再按 `created_at` 排查。更准确地说，是先定位用户范围，再按时间顺序读取。
+
+<details>
+<summary>展开讲解与面试表达</summary>
+
+`(user_id, created_at)` 的第一列与 `WHERE user_id = 42` 对齐，MySQL 可以快速跳到用户 42 的连续范围。第二列在这个范围内按时间排列，可以支持倒序读取。
+
+`(created_at, user_id)` 虽然也包含两个字段，但它先按所有用户的时间排列。查询没有办法先定位到用户 42 的连续区间，可能需要扫描很多时间记录后再筛选用户。字段都出现在索引里，不代表字段顺序适合查询条件。
+
+**面试表达**　联合索引要结合等值条件、范围条件和排序条件设计。当前查询先按用户等值过滤，再按时间排序，所以 `(user_id, created_at)` 比反过来的顺序更合适。
+
+</details>
+
+### 下一步推演 · 最左匹配
+
+已有索引：
+
+```sql
+(user_id, created_at)
+```
+
+查询改成：
+
+```sql
+SELECT id, user_id, created_at
+FROM orders
+WHERE created_at >= '2026-01-01'
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+没有 `user_id` 条件时，这个索引还能直接按 `created_at` 快速定位吗？
+
+- A. 可以，因为 `created_at` 在索引里
+- B. 通常不能高效定位，因为最左列 `user_id` 没有被约束
+- C. 一定会变成主键查找
 
 请先选一个并说明理由。
 
