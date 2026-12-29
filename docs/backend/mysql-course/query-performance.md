@@ -288,7 +288,7 @@ rows: 50000000
 
 </details>
 
-### 下一步推演 · `Using filesort`
+### 课堂推演 · `Using filesort` 已答 B
 
 如果 `Extra` 显示：
 
@@ -302,7 +302,42 @@ Using where; Using filesort
 - B. 需要额外执行排序，因为当前访问路径没有直接提供所需顺序
 - C. 索引文件损坏了
 
-请先选一个并说明理由。
+你的选择按 **B** 记录。
+
+<details>
+<summary>展开讲解</summary>
+
+`Using filesort` 是 MySQL 的历史命名，表示执行了额外排序。它不等于必然写入磁盘，数据较小时可能在内存中完成，数据较大时才可能使用磁盘临时空间。
+
+它出现的根本原因是当前索引访问出来的顺序不等于 `ORDER BY` 要求的顺序。`(user_id, created_at)` 能为“用户 42 的最新订单”提供时间顺序，所以有机会消除 `Using filesort`。
+
+</details>
+
+### 下一步推演 · `Using index`
+
+假设查询改成：
+
+```sql
+SELECT user_id, created_at
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+已有索引：
+
+```sql
+(user_id, created_at)
+```
+
+如果 `Extra` 显示 `Using index`，它通常表示什么？
+
+- A. 索引已经包含查询需要的列，可以不回表
+- B. MySQL 没有使用索引
+- C. 数据一定已经全部加载到内存
+
+请先选一个。
 
 ## 知识体系总结
 
