@@ -313,7 +313,7 @@ Using where; Using filesort
 
 </details>
 
-### 下一步推演 · `Using index`
+### 课堂推演 · `Using index` 已答 A
 
 假设查询改成：
 
@@ -336,6 +336,39 @@ LIMIT 20;
 - A. 索引已经包含查询需要的列，可以不回表
 - B. MySQL 没有使用索引
 - C. 数据一定已经全部加载到内存
+
+你的判断按 **A** 记录。
+
+<details>
+<summary>展开讲解</summary>
+
+`Using index` 通常表示查询需要的列都能从索引叶子节点读取，形成覆盖索引，因此不需要回到聚簇索引取整行。它不表示所有数据都在内存里，也不代表查询一定很快。
+
+</details>
+
+### 下一步推演 · 覆盖索引的边界
+
+当前索引是：
+
+```sql
+(user_id, created_at)
+```
+
+如果查询改成：
+
+```sql
+SELECT user_id, created_at, status, total_amount
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+`status` 和 `total_amount` 不在这个索引里。哪种判断更准确？
+
+- A. 通常需要回表，不能只靠现有索引覆盖
+- B. 仍然一定显示 `Using index`
+- C. MySQL 会自动把两列加入索引
 
 请先选一个。
 
