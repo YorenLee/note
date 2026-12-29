@@ -223,7 +223,7 @@ LIMIT 20;
 
 </details>
 
-### 下一步推演 · 进入 `EXPLAIN`
+### 课堂推演 · 进入 `EXPLAIN` 暂未作答，已补讲
 
 对于原始订单查询，最先看哪组信息来判断索引是否真的被使用？
 
@@ -231,7 +231,55 @@ LIMIT 20;
 - B. 只看主键名称
 - C. 只看 Node.js 接口代码
 
-请先选一个，并说说每个字段大概能告诉你什么。
+你暂时不知道这组字段的含义，先补充最小的阅读框架。
+
+```sql
+EXPLAIN
+SELECT id, status, total_amount, created_at
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+| 字段 | 作用 |
+| --- | --- |
+| `type` | 访问方式。`ALL` 通常表示全表扫描，`ref` 或 `range` 表示利用索引定位 |
+| `key` | 实际选择的索引。`NULL` 表示没有选索引 |
+| `rows` | 优化器估计需要检查的行数，不是最终返回行数 |
+| `Extra` | 额外动作。`Using filesort` 表示额外排序，`Using temporary` 表示临时表，`Using index` 表示覆盖索引 |
+
+简化对比如下：
+
+```text
+没有合适索引
+ type: ALL
+ key: NULL
+ rows: 50000000
+ Extra: Using where; Using filesort
+```
+
+```text
+使用 (user_id, created_at)
+ type: ref
+ key: idx_orders_user_created
+ rows: 约等于用户 42 的订单数
+ Extra: Using where
+```
+
+第一种需要扫描全表并排序。第二种先进入用户 42 的索引范围，通常能按时间顺序读取。真实 `rows` 会由统计信息估算，实际值可以用 `EXPLAIN ANALYZE` 验证。
+
+### 下一步推演 · 读懂全表扫描信号
+
+如果看到：
+
+```text
+type: ALL
+key: NULL
+rows: 50000000
+```
+
+你会怎样解释这三个信号？
 
 ## 知识体系总结
 
