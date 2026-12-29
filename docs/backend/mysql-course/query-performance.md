@@ -15,9 +15,37 @@
 
 你表示首轮内容还没有完全记住，所以暂停第 02 课。复习会从最小链路重新开始，不要求先背索引术语。
 
-### 复习入口 · 先分清三层职责
+### 复习题 01 · 先分清三层职责
 
-当前待答：Node.js 把 SQL 发出去以后，究竟是谁决定扫描多少行？请先用自己的话说出判断。
+前端请求用户 42 最近的 20 笔订单，Node.js 执行下面的调用：
+
+```js
+const [rows] = await pool.execute(
+  `
+  SELECT id, status, total_amount, created_at
+  FROM orders
+  WHERE user_id = ?
+  ORDER BY created_at DESC
+  LIMIT 20
+  `,
+  [42]
+);
+```
+
+已知条件如下：
+
+- `orders` 有 5000 万行
+- 当前只有 `PRIMARY KEY (id)`
+- `user_id` 和 `created_at` 没有索引
+- Node.js 负责建立连接、绑定参数和发送 SQL
+
+Node.js 把 SQL 发出去以后，究竟是谁决定扫描多少行？
+
+- A. Node.js 先读取 20 行，再告诉 MySQL 扫描范围
+- B. MySQL Server 的优化器选择执行计划，InnoDB 按计划访问和扫描数据
+- C. Redis 决定 MySQL 应该扫描哪些订单
+
+请先选择一个，并说明你的判断。
 
 ## 订单列表场景
 
