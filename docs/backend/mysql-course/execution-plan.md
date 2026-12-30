@@ -179,6 +179,31 @@ CREATE INDEX idx_orders_no ON orders (order_no);
 - B. `WHERE order_no LIKE '%2026'`
 - C. 两种写法完全相同
 
+你的选择按 **A** 记录。你指出前缀是固定的，因此 `LIKE '2026%'` 更容易利用索引顺序。
+
+<details>
+<summary>展开讲解</summary>
+
+`LIKE '2026%'` 的左侧前缀已经确定，数据库可以在 B+Tree 中定位到以 `2026` 开头的连续范围，再沿索引读取。
+
+`LIKE '%2026'` 的开头是任意字符串，数据库不知道应该从哪个索引位置开始，通常需要扫描更多记录后再判断结尾。
+
+</details>
+
+### 课堂推演 07 · 列上做类型转换
+
+假设 `user_id` 是 `BIGINT`，并且有索引：
+
+```sql
+CREATE INDEX idx_orders_user ON orders (user_id);
+```
+
+下面哪种写法通常更容易使用这个索引？
+
+- A. `WHERE user_id = 42`
+- B. `WHERE CAST(user_id AS CHAR) = '42'`
+- C. 两种写法完全相同
+
 请先选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
