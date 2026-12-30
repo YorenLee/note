@@ -113,6 +113,35 @@ rows: 120
 - B. 立刻删除所有索引，让查询自动恢复
 - C. 只修改 Node.js 连接池大小，不检查数据库计划
 
+你的选择是 **A**。你说明先更新或重新收集表统计信息，再重新检查 `EXPLAIN`。
+
+<details>
+<summary>展开讲解</summary>
+
+常见处理顺序是：
+
+```sql
+ANALYZE TABLE orders;
+```
+
+然后重新执行 `EXPLAIN`。如果仍然可疑，再对安全的读查询使用 `EXPLAIN ANALYZE`，比较估算行数和实际行数。统计信息更新是在修正优化器的判断依据，不保证一定选择某个索引。
+
+</details>
+
+### 课堂推演 05 · 列上套函数为什么影响索引
+
+已有索引：
+
+```sql
+CREATE INDEX idx_orders_created ON orders (created_at);
+```
+
+下面哪种写法通常更容易利用 `created_at` 的范围索引？
+
+- A. `WHERE DATE(created_at) = '2026-01-01'`
+- B. `WHERE created_at >= '2026-01-01' AND created_at < '2026-01-02'`
+- C. 两种写法完全没有差别
+
 请先选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
