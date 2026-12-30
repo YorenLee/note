@@ -69,6 +69,53 @@ MySQL 不会根据两条 SQL 是否来自同一个 Node.js 函数，自动推断
 - B. 每执行一条 SQL 就立刻 `COMMIT`，这样可以更快释放锁
 - C. 只在 Node.js 代码里把两条 `execute` 写在同一个 `try` 中，不发送事务命令
 
-请选择一个，并说明 `COMMIT` 和 `ROLLBACK` 分别在什么时候执行。
+你的选择是 **A**。你说明 `COMMIT` 让整组操作一起提交，任一步失败就用 `ROLLBACK` 把本次事务的修改整体撤销。
+
+<details>
+<summary>展开讲解</summary>
+
+Node.js 中要让连接池里的 SQL 属于同一个事务，需要固定使用同一个连接：
+
+```js
+const connection = await pool.getConnection();
+
+try {
+  await connection.beginTransaction();
+  // UPDATE inventory ...
+  // INSERT INTO orders ...
+  await connection.commit();
+} catch (error) {
+  await connection.rollback();
+  throw error;
+} finally {
+  connection.release();
+}
+```
+
+`COMMIT` 不是让多条 SQL 同时执行，而是在所有步骤成功后确定本次事务的结果。`ROLLBACK` 会撤销从事务开始到回滚时尚未提交的修改。提交完成后，原事务不能再用 `ROLLBACK` 撤销。
+
+</details>
+
+### 课堂推演 03 · 两个请求同时读取最后库存
+
+库存表中 `product_id = 7` 的 `stock` 是 1。两个事务都要先读取库存，再决定是否扣减：
+
+```sql
+START TRANSACTION;
+
+SELECT stock
+FROM inventory
+WHERE product_id = 7;
+
+-- 应用判断 stock > 0 后再 UPDATE
+```
+
+如果两个事务都需要基于这次读取结果安全地扣减库存，哪种读取方式更合适？
+
+- A. `SELECT stock ...` 普通读取即可，两个事务可以同时基于同一个值更新
+- B. `SELECT stock FROM inventory WHERE product_id = 7 FOR UPDATE`，读取时锁住这条记录，事务结束后释放
+- C. 把查询结果先放进 Node.js 全局变量，其他请求复用这个值
+
+请选择一个，并说明它和普通 `SELECT` 的区别。
 
 [回到 MySQL 学习地图](../mysql.md)
