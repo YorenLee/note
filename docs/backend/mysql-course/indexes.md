@@ -242,6 +242,40 @@ id CHAR(36) PRIMARY KEY // 每次生成随机 UUID
 - B. 页分裂只改变内存中的排序，不会写磁盘或日志
 - C. 页分裂会删除旧记录，因此写入反而一定更快
 
-请先选择一个，并说明理由。
+你的选择是 **A**。
+
+<details>
+<summary>展开讲解</summary>
+
+页分裂可能增加数据页、父节点和日志的写入，造成更多随机 I/O 和索引维护工作。自增主键通常减少中间位置插入，随机 UUID 更容易触发这种额外成本。
+
+</details>
+
+### 课堂推演 08 · 一次完整的二级索引查询
+
+已有索引：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+查询如下：
+
+```sql
+SELECT id, status, total_amount, created_at
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+哪种执行路径最准确？
+
+- A. 在二级索引中定位用户 42 的时间范围，拿到主键后回表读取所需列，拿够 20 行后停止
+- B. 直接在二级索引中读取整张订单表，不需要聚簇索引
+- C. 忽略二级索引，从聚簇索引扫描所有订单后再排序
+
+请先选择一个，并按顺序描述执行过程。
 
 [回到 MySQL 学习地图](../mysql.md)
