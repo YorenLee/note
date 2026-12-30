@@ -368,6 +368,48 @@ ORDER BY created_at DESC
 - B. 使用 `ORDER BY created_at DESC, id DESC`，游标同时保存 `created_at` 和 `id`
 - C. 去掉排序，让数据库自然返回记录
 
+你的选择是 **B**。你判断需要同时使用 `created_at` 和 `id`，这样相同时间的订单也能有稳定顺序。
+
+<details>
+<summary>展开讲解</summary>
+
+只按 `created_at` 排序时，同一时间的多条记录之间没有确定顺序。翻页边界可能在两次查询之间发生变化，结果就可能重复或遗漏。
+
+使用：
+
+```sql
+ORDER BY created_at DESC, id DESC
+```
+
+并把上一页最后一条的 `(created_at, id)` 一起作为游标，下一页就能准确从这个二元排序键之后继续读取。`id` 最好是唯一键，这样整个排序顺序才能确定。
+
+</details>
+
+### 课堂推演 11 · 排序列不在索引顺序中
+
+已有联合索引：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+查询条件和排序如下：
+
+```sql
+SELECT id, user_id, created_at, status
+FROM orders
+WHERE user_id = 42
+ORDER BY status
+LIMIT 20;
+```
+
+下面哪种判断更合理？
+
+- A. `user_id` 可以帮助缩小扫描范围，但索引没有按 `status` 排序，可能仍需要 `Using filesort`
+- B. 只要用了联合索引，任何 `ORDER BY` 都能直接按索引顺序返回
+- C. Node.js 会自动替 MySQL 完成排序，所以执行计划不会出现排序开销
+
 请选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
