@@ -18,9 +18,9 @@
 
 | 课次 | 核心主题 | 需要掌握的知识 | 状态 |
 | --- | --- | --- | --- |
-| 01 | [一次查询为什么会慢](./mysql-course/query-performance.md) | 请求链路、全表扫描、过滤、排序、`LIMIT`、执行顺序 | **当前课，开课问题待回答** |
-| 02 | [索引与 B+Tree](./mysql-course/indexes.md) | 聚簇索引、二级索引、回表、联合索引、最左匹配、覆盖索引 | 未开始 |
-| 03 | [执行计划与查询优化](./mysql-course/execution-plan.md) | `EXPLAIN`、访问类型、估算行数、`filesort`、临时表、分页 | 未开始 |
+| 01 | [一次查询为什么会慢](./mysql-course/query-performance.md) | 请求链路、全表扫描、过滤、排序、`LIMIT`、执行顺序 | **已完成** |
+| 02 | [索引与 B+Tree](./mysql-course/indexes.md) | 聚簇索引、二级索引、回表、联合索引、最左匹配、覆盖索引 | **已完成** |
+| 03 | [执行计划与查询优化](./mysql-course/execution-plan.md) | `EXPLAIN`、访问类型、估算行数、`filesort`、临时表、分页 | **当前课，学习中** |
 | 04 | [事务与隔离级别](./mysql-course/transactions.md) | ACID、自动提交、脏读、不可重复读、幻读、隔离级别 | 未开始 |
 | 05 | [MVCC 与锁](./mysql-course/mvcc-locks.md) | undo log、Read View、当前读、记录锁、间隙锁、死锁 | 未开始 |
 | 06 | [日志与崩溃恢复](./mysql-course/logging-recovery.md) | redo log、binlog、WAL、刷盘、两阶段提交、恢复 | 未开始 |
@@ -31,9 +31,9 @@
 
 ## 学习进度
 
-**当前学习 · 第 01 课「一次查询为什么会慢」尚未开始**
+**当前学习 · 第 03 课「执行计划与查询优化」学习中**
 
-已确认学习方式沿用 Redis 课程。SQL 语法和第三范式按已有基础处理，课程从 MySQL 查询性能开始。第一道课堂推演已经准备好，等你先判断 `LIMIT 20` 的查询执行过程。
+已确认学习方式沿用 Redis 课程。SQL 语法和第三范式按已有基础处理，课程从 MySQL 查询性能开始。目前正在从执行计划继续推导查询改写和索引边界。
 
 ### 当前课程位置
 
