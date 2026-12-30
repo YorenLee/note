@@ -504,6 +504,52 @@ LIMIT 20;
 - B. 只要用了二级索引就一定要回表，`Using index` 不可能出现
 - C. `ORDER BY` 会让 MySQL 必须先把整张表读完再排序
 
+你的选择是 **A**。你判断查询需要的列都在二级索引条目中，因此可能直接完成索引扫描，不需要回表。
+
+<details>
+<summary>展开讲解</summary>
+
+二级索引：
+
+```text
+(user_id, created_at) + 主键 id
+```
+
+它的叶子条目中包含 `user_id`、`created_at` 和主键 `id`。本题查询的三列正好都能从索引得到：
+
+```sql
+SELECT id, user_id, created_at
+```
+
+因此 MySQL 可以沿索引找到 `user_id = 42` 的范围，按 `created_at` 的索引顺序读取，并直接返回结果。`EXPLAIN` 的 `Extra` 可能出现 `Using index`，这表示覆盖索引读取，避免了根据主键再访问聚簇索引整行。
+
+</details>
+
+### 课堂推演 14 · 多查一个索引外的列
+
+把查询改成：
+
+```sql
+SELECT id, user_id, created_at, status
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+仍然只有索引：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+下面哪种判断更合理？
+
+- A. `status` 不在这个二级索引条目中，找到主键后通常还要回到聚簇索引取整行
+- B. 只要 `id` 在二级索引里，`status` 也会自动被索引覆盖
+- C. 索引会自动把所有查询过的列永久加入索引，不需要维护成本
+
 请选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
