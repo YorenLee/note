@@ -204,6 +204,46 @@ CREATE INDEX idx_orders_user ON orders (user_id);
 - B. `WHERE CAST(user_id AS CHAR) = '42'`
 - C. 两种写法完全相同
 
-请先选择一个，并说明理由。
+你的选择是 **A**。你指出 `user_id` 是数值类型，直接用数值比较更合适。
+
+<details>
+<summary>展开讲解</summary>
+
+类型兼容确实有帮助，更核心的是 A 保留了索引列本身：
+
+```sql
+WHERE user_id = 42
+```
+
+优化器可以把 `42` 定位到 `user_id` 的 B+Tree 中，执行等值查找。
+
+B 把函数套在索引列上：
+
+```sql
+WHERE CAST(user_id AS CHAR) = '42'
+```
+
+数据库需要先把列值转换成字符再判断，通常难以直接按原来的 `BIGINT` 索引定位。实际项目中还要让绑定参数类型尽量和列类型一致，避免额外的类型转换。这里讨论的是显式对列做 `CAST` 的情况，不能把它泛化成所有隐式转换都会让索引失效。
+
+</details>
+
+### 课堂推演 08 · 深分页为什么会越来越慢
+
+假设 `orders` 有适合 `created_at` 的索引，接口需要查询很靠后的页面：
+
+```sql
+SELECT id, created_at, status
+FROM orders
+ORDER BY created_at DESC
+LIMIT 1000000, 20;
+```
+
+下面哪种判断更合理？
+
+- A. 即使能沿索引读取，数据库通常仍要先跳过前 1,000,000 条，再返回 20 条，偏移量很大时会变慢
+- B. `LIMIT` 保证数据库只读取 20 条索引记录，所以页码大小不会影响耗时
+- C. 数据库会让 Node.js 先把全部订单读出来，再由 JavaScript 截取 20 条
+
+请选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
