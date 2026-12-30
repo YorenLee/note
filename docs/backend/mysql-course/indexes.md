@@ -29,6 +29,32 @@ InnoDB
 
 MySQL Server 负责接收和优化 SQL。InnoDB 负责表数据和索引怎样保存和读取，也负责事务、行锁、MVCC、redo log 和崩溃恢复。
 
+### 主键、自增键和聚簇索引
+
+这三个概念经常一起出现，但职责不同：
+
+- `AUTO_INCREMENT` 负责自动生成越来越大的 ID
+- `PRIMARY KEY` 表示某列或某组列是主键
+- InnoDB 默认使用主键对应的 B+Tree 作为聚簇索引
+
+例如：
+
+```sql
+id BIGINT AUTO_INCREMENT PRIMARY KEY
+```
+
+这里 `AUTO_INCREMENT` 是生成值的方式，`PRIMARY KEY` 是约束，`id` 对应的主键 B+Tree 才是聚簇索引。
+
+即使没有自增属性：
+
+```sql
+id BIGINT PRIMARY KEY
+```
+
+`id` 仍然对应聚簇索引。反过来，自增属性本身也不是索引类型。
+
+如果没有主键，InnoDB 会选择合适的非空唯一索引作为聚簇索引。再没有合适索引时，InnoDB 会生成隐藏的行 ID。
+
 ### 聚簇索引和二级索引
 
 以 `orders` 表为例：
@@ -306,6 +332,26 @@ InnoDB 按主键 `id` 建立聚簇索引。聚簇索引的叶子节点保存完�
 **记忆句**　聚簇索引叶子放整行，二级索引叶子放索引列加主键。回表就是从二级索引拿主键后，再去聚簇索引取完整行。
 
 </details>
+
+### 课堂复习 10 · 主键和聚簇索引的关系
+
+表定义如下：
+
+```sql
+CREATE TABLE orders (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT,
+  status VARCHAR(20)
+);
+```
+
+这里哪个说法最准确？
+
+- A. `AUTO_INCREMENT` 本身就是聚簇索引
+- B. `id` 的主键 B+Tree 是聚簇索引，`AUTO_INCREMENT` 只是生成 ID 的方式
+- C. `user_id` 会自动成为聚簇索引
+
+请先选择一个，并说明理由。
 
 ### 课堂复习 09 · 判断是否需要回表
 
