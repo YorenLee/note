@@ -459,6 +459,51 @@ ON orders (user_id, created_at);
 - B. 只要有 `user_id` 索引，分组和按 `COUNT(*)` 排序都能直接沿索引完成
 - C. `COUNT(*)` 会在 Node.js 中执行，MySQL 只负责返回明细行
 
+你的选择是 **A**。你判断先筛选用户后还要完成分组和聚合排序，因此可能出现 `Using temporary` 和 `Using filesort`。
+
+<details>
+<summary>展开讲解</summary>
+
+`idx_orders_user_created` 可以帮助 MySQL 快速找到 `user_id = 42` 的订单范围。接下来还要做两件额外工作：
+
+1. `GROUP BY status` 需要为不同状态维护分组结果和 `COUNT(*)`。
+2. `ORDER BY total DESC` 需要按照聚合后的数量重新排序，原来的 `created_at` 顺序无法直接满足它。
+
+因此 `EXPLAIN` 可能出现：
+
+```text
+Using temporary; Using filesort
+```
+
+`Using temporary` 表示执行过程中需要临时保存中间结果，`Using filesort` 表示需要额外排序。临时结果可能在内存中，也可能因为大小等原因落到磁盘。`COUNT(*)` 和分组逻辑由 MySQL 执行，Node.js 只负责发起查询和接收最终结果。
+
+</details>
+
+### 课堂推演 13 · `Using index` 和覆盖索引
+
+已有二级索引：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+查询如下：
+
+```sql
+SELECT id, user_id, created_at
+FROM orders
+WHERE user_id = 42
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+下面哪种判断更合理？
+
+- A. 查询列都能从二级索引条目中得到，可能出现 `Using index`，并且可以避免回表
+- B. 只要用了二级索引就一定要回表，`Using index` 不可能出现
+- C. `ORDER BY` 会让 MySQL 必须先把整张表读完再排序
+
 请选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
