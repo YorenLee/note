@@ -11,6 +11,65 @@
 - 判断什么时候能使用覆盖索引
 - 说明索引带来的写入、空间和维护代价
 
+## 先分清三个名词
+
+### InnoDB 是什么
+
+InnoDB 是 MySQL 的存储引擎。一次查询可以分成三层：
+
+```text
+Node.js
+  ↓ 发送 SQL
+MySQL Server
+  ↓ 解析 SQL、选择执行计划
+InnoDB
+  ↓ 读取表数据、索引、事务、锁、日志
+磁盘或内存页
+```
+
+MySQL Server 负责接收和优化 SQL。InnoDB 负责表数据和索引怎样保存和读取，也负责事务、行锁、MVCC、redo log 和崩溃恢复。
+
+### 聚簇索引和二级索引
+
+以 `orders` 表为例：
+
+```sql
+CREATE TABLE orders (
+  id BIGINT PRIMARY KEY,
+  user_id BIGINT,
+  status VARCHAR(20),
+  total_amount DECIMAL(10, 2),
+  created_at DATETIME
+);
+```
+
+InnoDB 按主键建立聚簇索引。聚簇索引的叶子节点保存完整订单行：
+
+```text
+id
+user_id
+status
+total_amount
+created_at
+```
+
+如果再建立：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+二级索引的叶子节点保存 `user_id`、`created_at` 和主键 `id`。查询需要 `status`、`total_amount` 等索引外的列时，先从二级索引拿到主键，再回聚簇索引读取完整行，这一步叫回表。
+
+**记忆句**　聚簇索引叶子放整行，二级索引叶子放索引列加主键。
+
+### 有没有三级索引、四级索引
+
+“二级索引”不是 B+Tree 的第二层。它表示除聚簇索引之外的普通索引、联合索引和唯一索引。一张表可以有多个二级索引，每个索引自己都是一棵 B+Tree。
+
+B+Tree 内部的根节点、非叶子节点和叶子节点属于树的层级，通常称为树高，不叫三级索引或四级索引。
+
 ## 业务场景
 
 沿用订单列表接口，比较没有索引、单列索引和 `(user_id, created_at)` 联合索引的访问路径。
