@@ -410,6 +410,55 @@ LIMIT 20;
 - B. 只要用了联合索引，任何 `ORDER BY` 都能直接按索引顺序返回
 - C. Node.js 会自动替 MySQL 完成排序，所以执行计划不会出现排序开销
 
+你的选择是 **A**。你判断索引可以先按 `user_id` 缩小范围，但索引内部的顺序是 `created_at`，无法直接提供 `status` 的排序顺序。
+
+<details>
+<summary>展开讲解</summary>
+
+联合索引：
+
+```text
+(user_id, created_at)
+```
+
+在 `user_id = 42` 的范围内，记录是按 `created_at` 排列的。查询的 `ORDER BY status` 要求按另一列重新排列，因此 MySQL 可能先使用索引找出用户范围，再进行额外排序，`EXPLAIN` 的 `Extra` 里可能出现 `Using filesort`。
+
+如果业务经常需要“按用户筛选，再按状态排序”，可以评估更匹配的索引，例如：
+
+```sql
+CREATE INDEX idx_orders_user_status
+ON orders (user_id, status);
+```
+
+最终是否采用它仍要结合选择性、返回列、数据量和统计信息判断。`Using filesort` 表示执行了额外排序，名字里有 `file` 不代表一定写磁盘。
+
+</details>
+
+### 课堂推演 12 · `GROUP BY` 为什么可能出现临时表
+
+查询每个用户的订单状态数量，并按数量从高到低返回：
+
+```sql
+SELECT status, COUNT(*) AS total
+FROM orders
+WHERE user_id = 42
+GROUP BY status
+ORDER BY total DESC;
+```
+
+已有索引：
+
+```sql
+CREATE INDEX idx_orders_user_created
+ON orders (user_id, created_at);
+```
+
+下面哪种判断更合理？
+
+- A. 先筛选用户后还要分组和按聚合结果排序，执行计划可能出现 `Using temporary` 和 `Using filesort`
+- B. 只要有 `user_id` 索引，分组和按 `COUNT(*)` 排序都能直接沿索引完成
+- C. `COUNT(*)` 会在 Node.js 中执行，MySQL 只负责返回明细行
+
 请选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
