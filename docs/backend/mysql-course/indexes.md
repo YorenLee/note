@@ -276,6 +276,51 @@ LIMIT 20;
 - B. 直接在二级索引中读取整张订单表，不需要聚簇索引
 - C. 忽略二级索引，从聚簇索引扫描所有订单后再排序
 
-请先选择一个，并按顺序描述执行过程。
+你的选择是 **A**。你描述了二级索引先定位时间范围，再拿主键回表，拿够 20 行后停止。
+
+<details>
+<summary>展开讲解与概念复习</summary>
+
+InnoDB 按主键 `id` 建立聚簇索引。聚簇索引的叶子节点保存完整订单行，一张表只有一棵聚簇索引树。
+
+```text
+聚簇索引叶子节点
+├── id
+├── user_id
+├── status
+├── total_amount
+└── created_at
+```
+
+`(user_id, created_at)` 是二级索引。它的叶子节点保存 `user_id`、`created_at` 和主键 `id`，一张表可以有很多棵二级索引树。
+
+```text
+二级索引 (user_id, created_at)
+→ 定位 user_id = 42 的范围
+→ 按 created_at 从新到旧读取
+→ 得到主键 id
+→ 回聚簇索引取 status、total_amount
+→ 满 20 行后停止
+```
+
+**记忆句**　聚簇索引叶子放整行，二级索引叶子放索引列加主键。回表就是从二级索引拿主键后，再去聚簇索引取完整行。
+
+</details>
+
+### 课堂复习 09 · 判断是否需要回表
+
+已有索引：
+
+```sql
+(user_id, created_at)
+```
+
+下面两条查询中，哪一条更可能直接从二级索引返回，不需要回表？
+
+- A. `SELECT user_id, created_at FROM orders WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20`
+- B. `SELECT user_id, created_at, status FROM orders WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20`
+- C. 两条查询都一定需要回表
+
+请先选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
