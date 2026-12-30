@@ -1,0 +1,13 @@
+[
+  { "type": "file", "name": "query-performance", "label": "01 · 一次查询为什么会慢" },
+  { "type": "file", "name": "indexes", "label": "02 · 索引与 B+Tree" },
+  { "type": "file", "name": "execution-plan", "label": "03 · 执行计划与查询优化" },
+  { "type": "file", "name": "transactions", "label": "04 · 事务与隔离级别" },
+  { "type": "file", "name": "mvcc-locks", "label": "05 · MVCC 与锁" },
+  { "type": "file", "name": "logging-recovery", "label": "06 · 日志与崩溃恢复" },
+  { "type": "file", "name": "schema-design", "label": "07 · 表设计与约束" },
+  { "type": "file", "name": "replication-ha", "label": "08 · 复制与高可用" },
+  { "type": "file", "name": "sharding-distributed", "label": "09 · 分库分表与分布式事务" },
+  { "type": "file", "name": "mysql-redis", "label": "10 · MySQL 与 Redis 综合面试" },
+  { "type": "file", "name": "interview-review", "label": "面试复习" }
+]
