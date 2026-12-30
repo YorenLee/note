@@ -167,6 +167,34 @@ COMMIT;
 - B. T1 一定看到 0，因为任何已提交数据都会立即覆盖旧读取
 - C. T1 会因为 T2 提交而自动回滚
 
-请选择一个，并说明这是在解释哪一种并发读取现象。
+你的回答先提到了“已提交数据会立即覆盖旧读取”，随后又犹豫选择 B。正确答案是 **A**。
+
+<details>
+<summary>展开讲解与纠偏</summary>
+
+在 `REPEATABLE READ` 下，T1 的两次普通 `SELECT` 通常使用同一个事务快照。T2 提交的新版本已经存在，但不会改变 T1 这次一致性读取所看到的历史版本，因此 T1 通常仍看到 `stock = 1`。
+
+如果第二次读取看到了 0，就说明两次读取之间看到了另一事务提交的新版本，这更接近 `READ COMMITTED` 的行为。这个现象叫不可重复读，指同一事务两次读取同一条件得到不同结果。
+
+</details>
+
+### 课堂推演 05 · `READ COMMITTED` 下的第二次读取
+
+现在把 T1 的隔离级别改成 `READ COMMITTED`：
+
+```sql
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+START TRANSACTION;
+
+SELECT stock FROM inventory WHERE product_id = 7; -- 看到 1
+```
+
+T2 把库存改为 0 并提交后，T1 再执行同一条普通 `SELECT`。下面哪种结果更符合 `READ COMMITTED`？
+
+- A. T1 可能看到 0，因为每次普通读取都查看已经提交的最新版本
+- B. T1 一定仍看到 1，因为所有隔离级别都固定使用第一次读取的快照
+- C. T1 会自动获得 `FOR UPDATE` 的行锁
+
+请选择一个，并说明它和上一题的 `REPEATABLE READ` 有什么差异。
 
 [回到 MySQL 学习地图](../mysql.md)
