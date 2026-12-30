@@ -45,7 +45,51 @@ Node.js 把 SQL 发出去以后，究竟是谁决定扫描多少行？
 - B. MySQL Server 的优化器选择执行计划，InnoDB 按计划访问和扫描数据
 - C. Redis 决定 MySQL 应该扫描哪些订单
 
-请先选择一个，并说明你的判断。
+你的选择是 **B**。你判断出只有主键索引时会采用全表扫描，找到对应 `user_id` 后再取 20 行。你把“20 行”说成了“20 秒”，已按原意记录。
+
+<details>
+<summary>展开讲解与面试表达</summary>
+
+Node.js 负责建立连接、绑定参数和发送 SQL。MySQL Server 接收 SQL 后，由优化器根据条件、索引和统计信息选择执行计划。InnoDB 再按这个计划访问表和索引。
+
+当前只有 `PRIMARY KEY (id)`，`user_id` 和 `created_at` 没有索引，所以优化器可能选择扫描 `orders` 的大量聚簇索引记录，逐行筛选 `user_id = 42`，按 `created_at` 排序，最后返回最新 20 行。扫描范围由数据库的执行计划决定，不由 Node.js 或 Redis 决定。
+
+**面试表达**　Node.js 只负责发起参数化查询。MySQL 优化器选择访问路径，InnoDB 执行扫描和读取。没有匹配索引时，查询可能扫描大量行，过滤和排序后再应用 `LIMIT`。
+
+</details>
+
+## 复习题 02 · `LIMIT 20` 为什么仍然可能慢
+
+前端仍然请求用户 42 最近的 20 笔订单，Node.js 执行：
+
+```js
+const [rows] = await pool.execute(
+  `
+  SELECT id, status, total_amount, created_at
+  FROM orders
+  WHERE user_id = ?
+  ORDER BY created_at DESC
+  LIMIT 20
+  `,
+  [42]
+);
+```
+
+条件如下：
+
+- `orders` 有 5000 万行
+- 当前只有 `PRIMARY KEY (id)`
+- `user_id` 和 `created_at` 没有索引
+- 查询结果只有 20 行
+- 查询耗时从 10ms 变成了 1.2s
+
+为什么结果只有 20 行，查询仍可能扫描大量数据？
+
+- A. MySQL 直接定位到 `id`，读取 20 行
+- B. MySQL 扫描大量订单，筛选 `user_id = 42`，再按 `created_at` 排序，最后取 20 行
+- C. MySQL 只读取物理上最前面的 20 行，再判断它们是不是用户 42 的订单
+
+请先选择一个，并说明执行顺序。
 
 ## 订单列表场景
 
