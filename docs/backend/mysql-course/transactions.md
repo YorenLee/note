@@ -195,6 +195,50 @@ T2 把库存改为 0 并提交后，T1 再执行同一条普通 `SELECT`。下�
 - B. T1 一定仍看到 1，因为所有隔离级别都固定使用第一次读取的快照
 - C. T1 会自动获得 `FOR UPDATE` 的行锁
 
-请选择一个，并说明它和上一题的 `REPEATABLE READ` 有什么差异。
+你的选择是 **A**。你说明 T1 会读取 T2 已经 `COMMIT` 的最新版本。
+
+<details>
+<summary>展开讲解</summary>
+
+`READ COMMITTED` 的普通读取通常在每次语句执行时创建或获取新的可见性判断。只要 T2 在 T1 的第二次 `SELECT` 前已经提交，T1 就可能看到 `stock = 0`。
+
+对照上一题：
+
+```text
+REPEATABLE READ  → 同一事务通常保持第一次普通读取的快照
+READ COMMITTED   → 每次普通读取查看当时已经提交的版本
+```
+
+这里的“可能”取决于 T2 是否已经在第二次读取前提交。`READ COMMITTED` 不等于自动加锁，锁定读取仍需要 `FOR UPDATE` 或其他锁定语句。
+
+</details>
+
+### 课堂推演 06 · 读取到尚未提交的数据
+
+事务 T2 修改库存但还没有提交：
+
+```sql
+-- T2
+START TRANSACTION;
+UPDATE inventory SET stock = 0 WHERE product_id = 7;
+-- 暂时不 COMMIT
+```
+
+事务 T1 使用最宽松的隔离级别读取：
+
+```sql
+-- T1
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+START TRANSACTION;
+SELECT stock FROM inventory WHERE product_id = 7; -- 读到 0
+```
+
+如果 T2 随后执行 `ROLLBACK`，下面哪种现象最准确？
+
+- A. T1 读到了最终没有提交的数据，这是脏读
+- B. 同一事务两次读取结果不同，这是不可重复读
+- C. 查询结果多出一批新行，这是幻读
+
+请选择一个，并说明这个隔离级别牺牲了什么。
 
 [回到 MySQL 学习地图](../mysql.md)
