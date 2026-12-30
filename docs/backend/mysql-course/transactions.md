@@ -116,6 +116,57 @@ WHERE product_id = 7;
 - B. `SELECT stock FROM inventory WHERE product_id = 7 FOR UPDATE`，读取时锁住这条记录，事务结束后释放
 - C. 把查询结果先放进 Node.js 全局变量，其他请求复用这个值
 
-请选择一个，并说明它和普通 `SELECT` 的区别。
+你的选择是 **B**。你判断 `SELECT ... FOR UPDATE` 会锁住这条库存记录，让另一个事务等待当前事务结束。
+
+<details>
+<summary>展开讲解</summary>
+
+普通 `SELECT` 通常是快照读取：
+
+```sql
+SELECT stock FROM inventory WHERE product_id = 7;
+```
+
+它一般不会为了这次读取阻塞其他事务，两个事务可能同时看到 `stock = 1`。
+
+`FOR UPDATE` 是锁定读取：
+
+```sql
+SELECT stock
+FROM inventory
+WHERE product_id = 7
+FOR UPDATE;
+```
+
+它会读取当前版本并对匹配记录加排他性的行锁。第二个事务执行同一条锁定读取时通常需要等待，直到第一个事务 `COMMIT` 或 `ROLLBACK`。锁只在事务范围内有效，事务结束后释放。
+
+</details>
+
+### 课堂推演 04 · 可重复读下的两次普通读取
+
+MySQL InnoDB 使用 `REPEATABLE READ` 隔离级别。事务 T1 先开始：
+
+```sql
+-- T1
+START TRANSACTION;
+SELECT stock FROM inventory WHERE product_id = 7; -- 看到 1
+```
+
+然后事务 T2 修改并提交：
+
+```sql
+-- T2
+START TRANSACTION;
+UPDATE inventory SET stock = 0 WHERE product_id = 7;
+COMMIT;
+```
+
+此时 T1 再执行同一条普通 `SELECT`，下面哪种结果更符合 `REPEATABLE READ`？
+
+- A. T1 通常仍看到 1，因为两次普通读取使用同一个事务快照
+- B. T1 一定看到 0，因为任何已提交数据都会立即覆盖旧读取
+- C. T1 会因为 T2 提交而自动回滚
+
+请选择一个，并说明这是在解释哪一种并发读取现象。
 
 [回到 MySQL 学习地图](../mysql.md)
