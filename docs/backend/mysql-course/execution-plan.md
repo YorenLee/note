@@ -550,6 +550,41 @@ ON orders (user_id, created_at);
 - B. 只要 `id` 在二级索引里，`status` 也会自动被索引覆盖
 - C. 索引会自动把所有查询过的列永久加入索引，不需要维护成本
 
-请选择一个，并说明理由。
+你的选择是 **A**。你说明 `status` 不在二级索引中，拿到主键后还要回到聚簇索引读取整行，这就是回表。
+
+<details>
+<summary>展开讲解</summary>
+
+执行路径可以写成：
+
+```text
+二级索引 (user_id, created_at)
+  → 找到 user_id = 42 的索引条目
+  → 从索引条目拿到主键 id
+  → 回到聚簇索引按 id 读取包含 status 的整行
+```
+
+如果返回列经常包含 `status`，可以评估把它加入索引来形成覆盖索引，但索引会变大，插入和更新也会增加维护成本。索引设计要根据真实查询和写入代价取舍。
+
+</details>
+
+### 课堂推演 15 · 综合阅读一段执行计划
+
+某查询的 `EXPLAIN` 结果如下：
+
+```text
+type:  ref
+key:   idx_orders_user_created
+rows:  1200000
+Extra: Using where; Using filesort
+```
+
+下面哪种判断更合理？
+
+- A. MySQL 确实使用了索引定位用户范围，但估算要检查的行很多，而且还需要额外排序，应继续核对统计信息、数据分布和 `ORDER BY` 是否匹配索引
+- B. 只要 `key` 有值，就说明查询已经没有性能问题
+- C. `Using filesort` 表示 Node.js 在排序，数据库没有排序开销
+
+请选择一个，并说明你会先看哪些字段或条件。
 
 [回到 MySQL 学习地图](../mysql.md)
