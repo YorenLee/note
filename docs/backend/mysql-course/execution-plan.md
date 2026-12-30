@@ -142,6 +142,43 @@ CREATE INDEX idx_orders_created ON orders (created_at);
 - B. `WHERE created_at >= '2026-01-01' AND created_at < '2026-01-02'`
 - C. 两种写法完全没有差别
 
+你的选择是 **B**。你指出 `created_at` 是一个时间范围。
+
+<details>
+<summary>展开讲解与 SQL 拆解</summary>
+
+```sql
+CREATE INDEX idx_orders_created
+ON orders (created_at);
+```
+
+这句 DDL 可以拆成四段：
+
+- `CREATE INDEX` 表示创建索引
+- `idx_orders_created` 是索引名称，只是给索引树起的名字
+- `ON orders` 表示索引建在 `orders` 表上
+- `(created_at)` 表示索引按照 `created_at` 这一列组织
+
+索引名称本身没有特殊作用，真正决定索引内容的是 `(created_at)`。它会建立一棵按 `created_at` 排序的 B+Tree。
+
+`WHERE created_at >= ... AND created_at < ...` 可以让数据库跳到范围起点，再沿叶子节点读取到终点。`WHERE DATE(created_at) = ...` 需要先对每行的 `created_at` 调用函数，通常难以直接利用原始时间列的有序范围。
+
+</details>
+
+### 课堂推演 06 · 前缀匹配和索引
+
+已有索引：
+
+```sql
+CREATE INDEX idx_orders_no ON orders (order_no);
+```
+
+下面哪种查询通常更容易利用 `order_no` 的 B+Tree 顺序？
+
+- A. `WHERE order_no LIKE '2026%'`
+- B. `WHERE order_no LIKE '%2026'`
+- C. 两种写法完全相同
+
 请先选择一个，并说明理由。
 
 [回到 MySQL 学习地图](../mysql.md)
