@@ -351,7 +351,15 @@ CREATE TABLE orders (
 - B. `id` 的主键 B+Tree 是聚簇索引，`AUTO_INCREMENT` 只是生成 ID 的方式
 - C. `user_id` 会自动成为聚簇索引
 
-请先选择一个，并说明理由。
+你的选择按 **B** 记录。你确认了 `id` 的主键 B+Tree 是聚簇索引，`AUTO_INCREMENT` 只是生成 ID 的方式。
+
+<details>
+<summary>展开讲解</summary>
+
+`AUTO_INCREMENT` 不是索引类型。`PRIMARY KEY` 定义主键，InnoDB 默认使用主键对应的 B+Tree 作为聚簇索引。`user_id` 只有在显式建立索引后才会成为二级索引列。
+
+</details>
+
 
 ### 课堂复习 09 · 判断是否需要回表
 
