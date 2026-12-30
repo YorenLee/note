@@ -244,6 +244,36 @@ LIMIT 1000000, 20;
 - B. `LIMIT` 保证数据库只读取 20 条索引记录，所以页码大小不会影响耗时
 - C. 数据库会让 Node.js 先把全部订单读出来，再由 JavaScript 截取 20 条
 
-请选择一个，并说明理由。
+你的选择是 **A**。你说明数据库会先沿索引跳过前面的大量记录，再返回 20 条，所以偏移量很大时会变慢。
+
+<details>
+<summary>展开讲解</summary>
+
+`LIMIT offset, count` 中的 `offset` 是需要跳过的记录数：
+
+```sql
+LIMIT 1000000, 20
+```
+
+数据库即使使用了 `created_at` 索引，也通常要读取并丢弃前 1,000,000 个索引位置，再把接下来的 20 条交给上层。页码越靠后，重复跳过的工作越多。`LIMIT` 约束的是最终返回数量，不代表执行过程中只访问 20 条记录。Node.js 也不会自动先接收全部订单再截取，主要工作仍在 MySQL 执行。
+
+</details>
+
+### 课堂推演 09 · 用游标分页替代大偏移量
+
+第一页已经返回了最后一条记录，它的排序键是 `created_at = '2026-01-20 10:00:00'`，`id = 9000`。为了查询下一页，表上有联合索引：
+
+```sql
+CREATE INDEX idx_orders_created_id
+ON orders (created_at DESC, id DESC);
+```
+
+下面哪种写法更符合游标分页的思路？
+
+- A. `ORDER BY created_at DESC, id DESC LIMIT 1000000, 20`
+- B. `WHERE (created_at, id) < ('2026-01-20 10:00:00', 9000) ORDER BY created_at DESC, id DESC LIMIT 20`
+- C. 先把所有订单查到 Node.js，再由 JavaScript 截取下一页
+
+请选择一个，并说明为什么。
 
 [回到 MySQL 学习地图](../mysql.md)
